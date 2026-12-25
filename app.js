@@ -1,6 +1,7 @@
 const $=s=>document.querySelector(s), main=$('main'), nav=$('#nav')
 const esc=x=>String(x).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 const starter='Aloy|Amber|Arlecchino|Barbara|Beidou|Candace|Charlotte|Chasca|Chevreuse|Chiori|Citlali|Clorinde|Collei|Dehya|Diona|Dori|Emilie|Escoffier|Eula|Faruzan|Fischl|Furina|Ganyu|Hu Tao|Iansan|Jean|Kachina|Kamisato Ayaka|Keqing|Kirara|Klee|Kujou Sara|Kuki Shinobu|Lan Yan|Layla|Lisa|Lumine|Lynette|Mavuika|Mona|Mualani|Nahida|Navia|Nilou|Ningguang|Noelle|Qiqi|Raiden Shogun|Rosaria|Sangonomiya Kokomi|Sayu|Shenhe|Sigewinne|Sucrose|Varesa|Xiangling|Xianyun|Xilonen|Xinyan|Yae Miko|Yanfei|Yaoyao|Yelan|Yoimiya|Yumemizuki Mizuki|Yun Jin'.split('|')
+const zenlessStarter='Alexandrina Sebastiane|Alice Thymefield|Anby Demara|Aria|Astra Yao|Burnice White|Caesar King|Cissia|Corin Wickes|Dialyn|Dracaene|Ellen Joe|Evelyn Chevalier|Grace Howard|Hoshimi Miyabi|Jane Doe|Ju Fufu|Koleda Belobog|Lucia|Lucy|Nangong Yu|Nekomata|Nicole Demara|Norma|Orphie & Magus|Phoenix|Piper Wheel|Promeia|Pulchra|Pyrois|Qingyi|Remielle|Seed|Soldier 11|Soukaku|Sunbringer|Sunna|Trigger|Tsukishiro Yanagi|Ukinami Yuzuha|Velina|Vivian|Ye Shunguang|Yidhari|Yixuan|Zhao|Zhu Yuan'.split('|')
 const cats=['Daughter','Sister','Wife','Mommy']
 let roster=JSON.parse(localStorage.censusList||'null')||starter
 let room, votes=[], timer, mode='create'
@@ -25,30 +26,61 @@ async function sync(){
  localStorage.censusList=JSON.stringify(roster)
  localStorage.censusDate=Date.now()
  status.textContent='Updated · '+new Date().toLocaleDateString()
- if(status.isConnected&&!$('#names').dataset.edited){$('#names').value=roster.join('\n');count()}
+ if(status.isConnected&&$('#game').value==='genshin'&&!$('#names').dataset.edited){$('#names').value=roster.join('\n');count()}
  }catch{status.textContent='Update failed · Retry';status.title='Saved list retained. Check connection or GitHub availability.'}
  finally{status.disabled=false}
 }
-function count(){$('#count').textContent=parse($('#names').value).length+' characters'}
+function count(){$('#count').textContent=parse($('#names').value).length +($('#game').value==='zzz'?' agents':' characters')}
 function home(){
  nav.textContent=''
  main.innerHTML=`<section class="hero"><div><small>Gacha • Group poll</small><h1>Four roles.<br><i>Zero consensus.</i></h1><p>Vote in private. Reveal together. Find out who checked all four.</p>
  <div class="deck">${cats.map((c,i)=>`<div class="c${i}"><em>${['✿','✧','♡','☾'][i]}</em>${c}</div>`).join('')}</div></div>
  <form><div class="tabs"><button type="button" id="create">Create room</button><button type="button" id="join">Join room</button></div>
  <label>Your name<input id="name" required maxlength="24" placeholder="Nickname" autocomplete="off"></label>
- <div id="setup"><small>Genshin Impact</small><details><summary id="count"></summary>
+ <div id="setup"><label>Game<select id="game" style="display:block;width:100%;font:inherit;color:inherit;padding:12px;margin-top:9px;background:white;border:1px solid #dbd5e2;border-radius:12px">
+ <option value="genshin">Genshin Impact</option><option value="zzz">Zenless Zone Zero</option>
+ </select></label><details><summary id="count"></summary>
  <p>One name per line. Edit for this room or paste your own list.</p><textarea id="names" rows="7">${esc(roster.join('\n'))}</textarea>
- <button type="button" id="sync">${localStorage.censusDate?'Refresh · '+new Date(+localStorage.censusDate).toLocaleDateString():'Refresh starter list'}</button>
- <p>Updates add names from genshin-db. Community data may lag releases.</p></details></div>
+ <div id="genshinTools"><button type="button" id="sync">${localStorage.censusDate?'Refresh · '+new Date(+localStorage.censusDate).toLocaleDateString():'Refresh starter list'}</button>
+ <p>Updates add names from genshin-db. Community data may lag releases.</p></div>
+ <div id="zzzTools" hidden><p>Starter list · Add missing agents above. Saved edits stay in this browser.</p>
+ <button type="button" id="saveRoster">Save list</button> <button type="button" id="resetRoster">Load starter list</button>
+ <p role="status" id="saved"></p></div></details></div>
  <label id="enter">Room code<input id="code" inputmode="numeric" maxlength="6" placeholder="6 digits"></label>
  <button id="go" class="primary"></button></form></section>`
  function toggle(m){mode=m;$('#setup').hidden=m==='join';$('#enter').hidden=m==='create';$('#code').required=m==='join';for(const k of ['create','join'])$('#'+k).className=k===m?'active':'';$('#go').textContent=(m==='create'?'Start voting':'Join room')+'  →'}
- toggle(mode);count()
- $('#names').oninput=e=>{e.target.dataset.edited=1;count()}
+ const game=$('#game'),names=$('#names'),drafts={}
+ let current
+ function selectGame(){
+  if(current&&names.dataset.edited)drafts[current]=names.value
+  current=game.value
+  const zen=current==='zzz'
+  $('#genshinTools').hidden=zen
+  $('#zzzTools').hidden=!zen
+  names.value=drafts[current]??(zen?(localStorage.censusZenless||zenlessStarter.join('\n')):roster.join('\n'))
+  if(current in drafts)names.dataset.edited=1
+  else delete names.dataset.edited
+  const url=new URL(location.href)
+  if(zen)url.searchParams.set('game','zzz')
+  else url.searchParams.delete('game')
+  history.replaceState(null,'',url)
+  count()
+  if(!zen&&!$('#sync').disabled&&Date.now()-Number(localStorage.censusDate||0)>86400000)sync()
+ }
+ game.value=new URL(location.href).searchParams.get('game')==='zzz'?'zzz':'genshin'
+ game.onchange=selectGame
+ toggle(mode);selectGame()
+ names.oninput=()=>{names.dataset.edited=1;$('#saved').textContent='';count()}
+ $('#saveRoster').onclick=()=>{
+  const list=parse(names.value)
+  if(!list.length||list.length>250||list.some(n=>n.length>60))return warn('Use 1–250 names up to 60 characters each.')
+  localStorage.censusZenless=list.join('\n')
+  warn('');$('#saved').textContent='Saved '+list.length+' agents.'
+ }
+ $('#resetRoster').onclick=()=>{names.value=zenlessStarter.join('\n');names.oninput()}
  $('#sync').onclick=sync
  $('#create').onclick=()=>toggle('create');$('#join').onclick=()=>toggle('join')
  $('form').onsubmit=e=>{e.preventDefault();request(mode,{name:$('#name').value,code:$('#code').value,list:parse($('#names').value)})}
- if(Date.now()-Number(localStorage.censusDate||0)>86400000)sync()
 }
 const hosted=false
 function displayCloud(data){
