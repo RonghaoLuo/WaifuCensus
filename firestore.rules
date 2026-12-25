@@ -1,0 +1,48 @@
+rules_version = '2';
+service cloud.firestore {
+ match /databases/{database}/documents {
+  match /rooms/{code} {
+   function uid(){ return request.auth.uid; }
+   function before(){ return resource.data; }
+   function after(){ return request.resource.data; }
+   function changed(field){ return after().diff(before()).affectedKeys().hasOnly([field]); }
+   function validName(){
+    let name = after().names[uid()];
+    return name is string && name.size() > 0 && name.size() <= 24;
+   }
+   function live(r){return request.time < r.created + duration.value(24,'h');}
+   allow get: if request.auth != null && (resource == null || live(before()));
+   allow create: if request.auth != null && code.matches('[0-9]{6}')
+     && after().keys().hasOnly(['created','host','names','list','done','open'])
+     && after().created == request.time && after().host == uid()
+     && after().names is map && after().names.size()==1 && validName()
+     && after().list is list && after().list.size()>0 && after().list.size()<=250
+     && after().open == false && after().done == [];
+   function join(){
+    return changed('names') && !(uid() in before().names) && after().names.size()<=24
+      && after().names.diff(before().names).affectedKeys().hasOnly([uid()]) && validName();
+   }
+   function submit(){
+    return changed('done') && uid() in before().names && !(uid() in before().done)
+      && after().done == before().done.concat([uid()])
+      && getAfter(/databases/$(database)/documents/rooms/$(code)/ballots/$(request.auth.uid)).data.votes is string;
+   }
+   function reveal(){
+    return changed('open') && before().host==uid() && after().open==true
+      && before().done.size()==before().names.size();
+   }
+   allow update: if request.auth != null && live(before()) && !before().open && (join() || submit() || reveal());
+   match /ballots/{player} {
+    function room(){return get(/databases/$(database)/documents/rooms/$(code)).data;}
+    allow create: if request.auth != null && uid()==player && live(room()) && !room().open
+      && uid() in room().names && !(uid() in room().done)
+      && uid() in getAfter(/databases/$(database)/documents/rooms/$(code)).data.done
+      && request.resource.data.keys().hasOnly(['votes'])
+      && request.resource.data.votes is string
+      && request.resource.data.votes.size()==room().list.size()
+      && request.resource.data.votes.matches('[A-P]+');
+    allow get: if request.auth != null && live(room()) && room().open && uid() in room().names;
+   }
+  }
+ }
+}

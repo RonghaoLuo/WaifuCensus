@@ -1,0 +1,10 @@
+firebase-config.js
+dist/
+node_modules/
+.firebase/
+*.log
+.env*
+*.pem
+*serviceAccount*.json
+portraits/*
+!portraits/README.txt
